@@ -4,7 +4,7 @@ Plane 社区版（Community Edition）的 MCP 服务器，纯 Go 实现、零第
 [`tancou/plane-mcp-server-ce`](https://github.com/tancou/plane-mcp-server-ce) 在 CE 上真实可用的全部能力，
 并提供额外的页面（Pages）工具。
 
-- **83 个工具**：项目、状态、标签、周期、模块、收件箱、工作项、评论、链接、活动、附件、关系、页面
+- **84 个工具**：项目、状态、标签、周期、模块、收件箱、工作项、评论、链接、活动、附件、关系、页面
 - **两种传输**：本地 `stdio`，或 `Streamable HTTP`（`/mcp`，支持按请求传凭据）
 - **只读模式**：一个开关拦掉所有写工具
 - **失败可见**：路径缺尾斜杠、被网关限流、写请求被重定向成 GET 等 CE 陷阱都不会静默成功，限流自动退避重试
@@ -173,8 +173,8 @@ HTTP 传输：
 **收件箱**：`list_intake_work_items`、`retrieve_intake_work_item`、`create_intake_work_item`、
 `update_intake_work_item`、`delete_intake_work_item`
 
-**页面**：`list_pages`、`get_page`、`create_page`、`update_page`、`delete_page`、`move_page`、
-`append_page_content`、`manage_page_archive`、`duplicate_page`、`get_project_pages_summary`
+**页面**：`list_pages`、`get_page`、`edit_page`、`create_page`、`update_page`、`delete_page`、
+`move_page`、`append_page_content`、`manage_page_archive`、`duplicate_page`、`get_project_pages_summary`
 
 **参考**：`get_pql_reference`
 
@@ -186,6 +186,7 @@ CE 的页面只存在于内部 app API（`/api/...`），Personal Access Token �
 ```
 list_pages        → 列出项目根级页面，支持 name_contains 过滤
 get_page          → 读取单个页面，含 description_html
+edit_page         → 按块号改正文，未改动的块逐字节保留，写后校验并失败即回滚
 create_page       → 新建页面，可直接写入 description_html 或纯文本 description
 update_page       → 只改传入的字段
 delete_page       → 自动“先归档再删除”（CE 拒绝直接删除未归档页面）
@@ -200,6 +201,39 @@ CE 的两个硬约束会直接影响使用方式：
    `confirm_nesting=true` 并在结果里给出 `ce_warning`；`parent_id=null` 能把它移回根恢复可见。
 2. **`GET .../pages/{id}/description/` 返回空响应体**。写入可以用这个端点，读取必须走页面详情的
    `description_html`，所以 `append_page_content` 读的是详情、写的是 description 端点，再读详情校验。
+
+## 读取与编辑正文
+
+Plane 的正文只有一份真相：`description_html`。官方 MCP 服务器与官方 REST API 都只暴露这一个字段
+（工作项多一个 `description_stripped` 纯文本，页面没有），没有 Markdown，也没有 JSON 结构。所以：
+
+- `get_page` 的 `format`（`markdown` / `text` / `json`）是**派生只读视图**，不改变 Plane 里存的东西；
+- Markdown 在**读侧**只读、不进文件：它只是读出来的视图，Plane 里始终只存 HTML；
+- 写侧保持原有三种输入：`append_page_content` 的 `format` 仍是 `text` / `markdown` / `html`，
+  传 `markdown` 时由本服务器转成简单 HTML（认标题、无序列表、加粗、行内代码、链接，
+  **不认表格、有序列表、围栏代码块**）；
+- 要整篇保真就用 `description_html`；想省钱又不想毁格式，用 `format=json` + `edit_page`：
+  只发改动的那一块，其余块原样保留。`edit_page` 的 `c` 只是块内的行内格式
+  （`**粗**`、`*斜*`、`` `代码` ``、`[文字](url)`），没有标题、列表、表格。
+
+```
+get_page  {page_id, format:"json"}
+  → {rev:"8f3c…", blocks:[{i:0, t:"h2", c:"设计"}, {i:2, t:"table", rows:[[…]]}, …]}
+
+edit_page {page_id, rev:"8f3c…", edits:[{i:0, c:"新标题"}, {i:2, cell:[1,0], c:"新单元格"}]}
+```
+
+块里的 `c` 是块内的**行内格式**（`**粗体**`、`*斜体*`、`` `代码` ``、`[文字](url)`），不是 Markdown 文档：
+标题块不带 `#` 号——块类型已经写在 `t` 里。
+
+`edit_page` 的三条保护：
+
+1. `rev` 是读取时正文的哈希；正文变了就拒绝写入，避免覆盖别人（或自己上一轮）的修改。
+2. 只重新序列化被点名的块，其余块直接从原文拷贝，所以 `style`、`colspan`、编辑器 class 不会丢。
+3. 写后重新读回逐块比对，任何未编辑的块变了就**还原原文**并报错，而不是留下一个被洗平页面。
+
+不要在 `update_page` / `create_page` 里用 Markdown 整篇回写：那等于把所有块重新生成一遍，
+表格会变成 `<p>|---|</p>`。
 
 ## 许可证
 

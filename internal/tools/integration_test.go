@@ -572,6 +572,66 @@ func TestLiveWriteLifecycle(t *testing.T) {
 		t.Errorf("append did not verify: %v", app)
 	}
 	h.call("append_page_content", map[string]any{"page_id": pageID, "content": "## Section\n- a\n- b", "format": "markdown"})
+
+	// get_page format=json + edit_page: added on top of the lifecycle above; the
+	// page it touches and the assertions it makes are its own.
+	js, _ := h.call("get_page", map[string]any{"page_id": pageID, "format": "json"})
+	rev, _ := js["rev"].(string)
+	if blocks, ok := js["blocks"].([]any); !ok || len(blocks) == 0 {
+		t.Fatalf("get_page format=json returned no blocks: %v", js)
+	}
+	edit, _ := h.call("edit_page", map[string]any{
+		"page_id": pageID, "rev": rev,
+		"edits": []any{map[string]any{"i": 0, "c": "edited by edit_page"}},
+	})
+	if edit["verified"] != true {
+		t.Errorf("edit_page did not verify: %v", edit)
+	}
+	if _, err := h.callErr("edit_page", map[string]any{
+		"page_id": pageID, "rev": rev,
+		"edits": []any{map[string]any{"i": 0, "c": "stale retry"}},
+	}); err == nil || !strings.Contains(err.Error(), "rev mismatch") {
+		t.Errorf("a stale rev should be refused with a rev mismatch, got %v", err)
+	}
+	md, _ := h.call("get_page", map[string]any{"page_id": pageID, "format": "markdown"})
+	if !strings.Contains(fmt.Sprint(md["content"]), "edited by edit_page") {
+		t.Errorf("edited text missing from the markdown view: %v", md["content"])
+	}
+
+	// A second page carries the structural markup, so that editing one block can
+	// be proven not to disturb spans and editor classes it does not model.
+	rich, _ := h.call("create_page", map[string]any{
+		"name": "it-page-rich-" + suffix,
+		"description_html": `<h2>rich</h2><table><tbody>` +
+			`<tr><th colspan="1" rowspan="2"><p class="editor-paragraph-block">Term</p></th></tr>` +
+			`<tr><td colspan="1" rowspan="1" colwidth="180"><p class="editor-paragraph-block">CE</p></td></tr>` +
+			`</tbody></table>`,
+	})
+	richID, _ := rich["id"].(string)
+	if richID == "" {
+		t.Fatalf("create_page for the table page returned no id: %v", rich)
+	}
+	t.Cleanup(func() {
+		if err := h.tryCall("delete_page", map[string]any{"page_id": richID}); err != nil {
+			h.expectGone(fmt.Sprintf("delete_page %s", richID), err)
+		}
+	})
+	rjs, _ := h.call("get_page", map[string]any{"page_id": richID, "format": "json"})
+	rrev, _ := rjs["rev"].(string)
+	red, _ := h.call("edit_page", map[string]any{
+		"page_id": richID, "rev": rrev,
+		"edits": []any{map[string]any{"i": 0, "c": "renamed"}},
+	})
+	if red["verified"] != true {
+		t.Errorf("edit_page on the table page did not verify: %v", red)
+	}
+	rafter, _ := h.call("get_page", map[string]any{"page_id": richID})
+	body := fmt.Sprint(rafter["description_html"])
+	for _, want := range []string{`rowspan="2"`, `colwidth="180"`, "editor-paragraph-block"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("edit_page damaged the untouched table, %q missing: %v", want, body)
+		}
+	}
 	h.call("list_pages", map[string]any{"name_contains": "it-page-"})
 
 	parent, _ := h.call("create_page", map[string]any{"name": "it-page-parent-" + suffix})

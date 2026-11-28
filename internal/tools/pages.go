@@ -1,12 +1,15 @@
 package tools
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/url"
+	"strconv"
 	"strings"
 
 	"github.com/kurosann/plane-ce-mcp/internal/mcp"
 	"github.com/kurosann/plane-ce-mcp/internal/plane"
+	"github.com/kurosann/plane-ce-mcp/internal/richtext"
 )
 
 // Pages on Plane Community Edition
@@ -154,7 +157,11 @@ func registerPages(r *Registry) {
 			"a parent; move_page can bring such a page back to the project root.",
 		ReadOnly: true,
 		Schema: mcp.Obj(map[string]any{
-			"page_id":    mcp.S("Page UUID."),
+			"page_id": mcp.S("Page UUID."),
+			"format": mcp.SEnum("Body representation. html (default) returns description_html unchanged. markdown and text are lossy, "+
+				"read-only views derived from the HTML: text drops headings, tables and emphasis, markdown keeps them "+
+				"but drops inline styles and cell spans. json returns numbered blocks that edit_page accepts, and is "+
+				"the only view that can be written back.", "html", "markdown", "text", "json"),
 			"project_id": mcp.S("Project UUID (defaults to PLANE_PROJECT_ID)."),
 		}, "page_id"),
 	}, func(ctx mcp.Context, d Deps, a mcp.Args) (any, error) {
@@ -181,7 +188,31 @@ func registerPages(r *Registry) {
 		if err != nil {
 			return nil, err
 		}
-		return d.pageResult(pid, m), nil
+		out := d.pageResult(pid, m)
+		format := strings.ToLower(strings.TrimSpace(str(a, "format", "html")))
+		if format == "html" || format == "" {
+			return out, nil
+		}
+		body := asText(m["description_html"])
+		delete(out, "description_html")
+		out["format"] = format
+		out["rev"] = richtext.Rev(body)
+		switch format {
+		case "markdown", "md":
+			out["format"] = "markdown"
+			out["content"] = richtext.ToMarkdown(body)
+		case "text":
+			out["content"] = richtext.ToText(body)
+		case "json":
+			blocks, unsupported := richtext.ToBlocks(body)
+			out["blocks"] = blocks
+			out["unsupported"] = unsupported
+			out["note"] = "Edit these blocks with edit_page, passing this rev and the block i values. " +
+				"Blocks already carry inline formatting in c; edit_page replaces one block at a time and never takes a whole Markdown document."
+		default:
+			return nil, fmt.Errorf("unknown format %q: use html, markdown, text or json", format)
+		}
+		return out, nil
 	})
 
 	r.tool(ToolOpts{
@@ -266,6 +297,110 @@ func registerPages(r *Registry) {
 			return nil, err
 		}
 		return d.pageResult(pid, m), nil
+	})
+
+	r.tool(ToolOpts{
+		Name:  "edit_page",
+		Title: "Edit page blocks",
+		Description: "Edit a page body block by block. Read the page first with get_page format=json, then pass " +
+			"its rev and only the blocks you change; every untouched block is copied byte for byte, so tables, " +
+			"colspan and inline styles that the JSON view does not model cannot be damaged. The write is " +
+			"verified by re-reading the page and the original body is restored if any untouched block changed.",
+		// Not marked idempotent on purpose: a retry after a successful write
+		// carries a stale rev and must fail rather than apply twice.
+		Schema: mcp.Obj(map[string]any{
+			"page_id": mcp.S("Page UUID."),
+			"rev":     mcp.S("The rev returned by get_page format=json. Editing against a stale rev is refused."),
+			"edits": map[string]any{
+				"type":        "array",
+				"description": "Edits addressed by block index. Each item: {\"i\": block index, \"c\": new content} to replace a paragraph, heading, quote, list or code block; {\"i\", \"cell\": [row, col], \"c\"} to replace one table cell; {\"i\", \"insert\": \"p|h2|ul|ol|quote|code|hr\", \"c\"} to add a block after block i. Content uses inline formatting only (**bold**, *italic*, `code`, [text](url)) and is not a Markdown document: it has no headings, lists or tables of its own.",
+				"items": map[string]any{
+					"type": "object",
+					"properties": map[string]any{
+						"i":      mcp.I("Block index from get_page format=json."),
+						"c":      mcp.S("New content, inline formatting only (**bold**, *italic*, `code`, [text](url))."),
+						"cell":   map[string]any{"type": "array", "items": mcp.I("Row, then column."), "description": "Table cell [row, col]."},
+						"insert": mcp.SEnum("Insert a new block after block i.", "p", "h1", "h2", "h3", "h4", "h5", "h6", "ul", "ol", "quote", "code", "hr"),
+					},
+					"required":             []string{"i", "c"},
+					"additionalProperties": false,
+				},
+			},
+			"project_id": mcp.S("Project UUID (defaults to PLANE_PROJECT_ID)."),
+		}, "page_id", "rev", "edits"),
+	}, func(ctx mcp.Context, d Deps, a mcp.Args) (any, error) {
+		pid, err := d.project(a)
+		if err != nil {
+			return nil, err
+		}
+		pageID, err := id(a, "page_id")
+		if err != nil {
+			return nil, err
+		}
+		rev, err := a.String("rev")
+		if err != nil {
+			return nil, err
+		}
+		edits, err := parseEdits(a)
+		if err != nil {
+			return nil, err
+		}
+		if err := d.requireSession(ctx); err != nil {
+			return nil, err
+		}
+
+		pagePath := d.pageBase(pid) + "/" + seg(pageID) + "/"
+		before, err := d.readPageHTML(ctx, pagePath, pageID, pid)
+		if err != nil {
+			return nil, err
+		}
+		if got := richtext.Rev(before); got != rev {
+			return nil, fmt.Errorf("rev mismatch: the page changed since it was read (current rev %s, you sent %s). "+
+				"Read it again with get_page format=json and re-apply the edit", got, rev)
+		}
+
+		next, err := richtext.ApplyEdits(before, edits)
+		if err != nil {
+			return nil, err
+		}
+		if next == before {
+			return nil, fmt.Errorf("the edits produced no change")
+		}
+		if _, err := d.App.Patch(ctx.GoCtx, pagePath, map[string]any{"description_html": next}); err != nil {
+			return nil, err
+		}
+
+		stored, serr := d.readPageHTML(ctx, pagePath, pageID, pid)
+		if serr != nil {
+			return nil, fmt.Errorf("the edit was written but could not be verified: %w", serr)
+		}
+		ok, byteExact, problems := richtext.Compare(before, stored, richtext.EditedIndexes(edits))
+		if !ok {
+			// Storage is byte faithful, so a changed untouched block means the
+			// splice was wrong or somebody wrote between the two reads. Restore
+			// the bytes that were there before this call.
+			rolledBack := false
+			if _, rerr := d.App.Patch(ctx.GoCtx, pagePath, map[string]any{"description_html": before}); rerr == nil {
+				rolledBack = true
+			}
+			return nil, fmt.Errorf("verification failed, so the edit was rolled back (rolled_back=%t): %s",
+				rolledBack, strings.Join(problems, "; "))
+		}
+		inserted := 0
+		for _, e := range edits {
+			if e.InsertType != "" {
+				inserted++
+			}
+		}
+		return map[string]any{
+			"page_id":    pageID,
+			"edited":     len(edits) - inserted,
+			"inserted":   inserted,
+			"verified":   true,
+			"byte_exact": byteExact,
+			"rev":        richtext.Rev(stored),
+			"web_url":    d.pageWebURL(pid, pageID),
+		}, nil
 	})
 
 	r.tool(ToolOpts{
@@ -625,4 +760,97 @@ func decodePageCollection(raw any) (items []any, next string, more bool, err err
 	default:
 		return nil, "", false, fmt.Errorf("unexpected %T page collection", raw)
 	}
+}
+
+// readPageHTML reads the stored body of a page, which is the only place the app
+// API exposes it (the description endpoint returns an empty body on CE).
+func (d Deps) readPageHTML(ctx mcp.Context, pagePath, pageID, pid string) (string, error) {
+	raw, err := d.App.Get(ctx.GoCtx, pagePath, nil)
+	if err != nil {
+		if plane.IsNotFound(err) {
+			return "", fmt.Errorf("page %s was not found in project %s: Plane CE returns 404 for pages that "+
+				"have a parent, and for pages in another project", pageID, pid)
+		}
+		return "", err
+	}
+	m, err := decodeMap(raw)
+	if err != nil {
+		return "", err
+	}
+	return asText(m["description_html"]), nil
+}
+
+// parseEdits reads the edits array of edit_page. It is validated here rather
+// than by JSON Schema, because the MCP server advertises schemas but does not
+// enforce them.
+func parseEdits(a mcp.Args) ([]richtext.Edit, error) {
+	v, ok := a.RawValue("edits")
+	if !ok {
+		return nil, fmt.Errorf(`edits is required: pass an array such as [{"i":0,"c":"new text"}]`)
+	}
+	var items []any
+	switch t := v.(type) {
+	case []any:
+		items = t
+	case string:
+		if err := json.Unmarshal([]byte(t), &items); err != nil {
+			return nil, fmt.Errorf("edits must be an array of objects: %w", err)
+		}
+	default:
+		return nil, fmt.Errorf("edits must be an array of objects, got %T", v)
+	}
+	if len(items) == 0 {
+		return nil, fmt.Errorf("edits is empty")
+	}
+	out := make([]richtext.Edit, 0, len(items))
+	for n, item := range items {
+		m, ok := item.(map[string]any)
+		if !ok {
+			return nil, fmt.Errorf("edits[%d] must be an object", n)
+		}
+		idx, ok := intField(m["i"])
+		if !ok {
+			return nil, fmt.Errorf(`edits[%d] is missing an integer "i"`, n)
+		}
+		content, ok := m["c"].(string)
+		if !ok {
+			return nil, fmt.Errorf(`edits[%d] is missing a string "c"`, n)
+		}
+		e := richtext.Edit{Index: idx, Content: content}
+		if cell, ok := m["cell"]; ok {
+			arr, ok := cell.([]any)
+			if !ok || len(arr) != 2 {
+				return nil, fmt.Errorf("edits[%d].cell must be [row, col]", n)
+			}
+			row, okRow := intField(arr[0])
+			col, okCol := intField(arr[1])
+			if !okRow || !okCol {
+				return nil, fmt.Errorf("edits[%d].cell must hold two integers", n)
+			}
+			e.Cell, e.Row, e.Col = true, row, col
+		}
+		if ins, ok := m["insert"].(string); ok {
+			e.InsertType = strings.ToLower(strings.TrimSpace(ins))
+		}
+		out = append(out, e)
+	}
+	return out, nil
+}
+
+func intField(v any) (int, bool) {
+	switch t := v.(type) {
+	case float64:
+		return int(t), t == float64(int(t))
+	case int:
+		return t, true
+	case int64:
+		return int(t), true
+	case json.Number:
+		n, err := t.Int64()
+		return int(n), err == nil
+	case string:
+		n, err := strconv.Atoi(strings.TrimSpace(t))
+		return n, err == nil
+	}
+	return 0, false
 }

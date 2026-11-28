@@ -39,9 +39,9 @@ func TestRegisterAllProducesValidToolCatalog(t *testing.T) {
 	})
 
 	tools := server.Tools()
-	// Locked on purpose: the README claims 83 tools, so a tool added or lost
+	// Locked on purpose: the README claims 84 tools, so a tool added or lost
 	// without the docs and coverage claim following it should fail here.
-	const wantTools = 83
+	const wantTools = 84
 	if len(tools) != wantTools {
 		t.Fatalf("expected %d tools (the full CE surface), got %d", wantTools, len(tools))
 	}
@@ -223,6 +223,7 @@ type fakePlane struct {
 	// ignoreDescriptionPatch makes the description PATCH answer 200 without
 	// storing anything, mimicking a silently dropped write.
 	ignoreDescriptionPatch bool
+	pageWriteCorruptions   int
 	// uploadWithoutID makes the attachment initiate step answer 200 with a
 	// pre-signed slot but no asset id: nothing is ever attached.
 	uploadWithoutID bool
@@ -590,6 +591,16 @@ func (f *fakePlane) handleApp(w http.ResponseWriter, r *http.Request) {
 			page := map[string]any{"id": id, "name": "Root page"}
 			for k, v := range body {
 				page[k] = v
+			}
+			if html, ok := body["description_html"].(string); ok {
+				// pageWriteCorruptions > 0 simulates a write that silently
+				// drops a table attribute, so the verification path can be
+				// exercised without a misbehaving instance.
+				if f.pageWriteCorruptions > 0 {
+					f.pageWriteCorruptions--
+					html = strings.Replace(html, ` colspan="1"`, "", 1)
+				}
+				f.pageDesc[id] = html
 			}
 			writeJSON(w, 200, page)
 		case http.MethodDelete:
@@ -1093,6 +1104,23 @@ func TestGetPageExplainsNested404(t *testing.T) {
 	page, _ := h.call("get_page", map[string]any{"page_id": "p-root"})
 	if page["web_url"] == nil {
 		t.Error("get_page should include a browser URL")
+	}
+}
+
+// The default response is the original one: format=html must not add the keys the
+// derived views carry, so a caller that has not asked for a view sees no change.
+func TestGetPageDefaultKeepsOriginalShape(t *testing.T) {
+	f := newFakePlane(t)
+	h := newHarness(t, f)
+
+	page, _ := h.call("get_page", map[string]any{"page_id": "p-root"})
+	if _, ok := page["description_html"]; !ok {
+		t.Fatalf("default get_page must still return description_html: %v", page)
+	}
+	for _, key := range []string{"format", "rev", "blocks", "content", "unsupported", "note"} {
+		if _, ok := page[key]; ok {
+			t.Errorf("default get_page leaked view-only key %q: %v", key, page)
+		}
 	}
 }
 
@@ -1635,4 +1663,163 @@ func (h *harness) callExpectErrorText(name string, args map[string]any) (map[str
 		text = resp.Result.Content[0].Text
 	}
 	return map[string]any{}, text
+}
+
+// pageDoc mirrors markup taken from a real Plane page: editor classes, an emoji
+// span, a table with cell spans and the horizontal-rule div.
+const pageDoc = `<p class="editor-paragraph-block">Welcome to your <strong>Project Pages</strong>.</p>` +
+	`<div class="py-4 border-strong-1" data-type="horizontalRule"><div></div></div>` +
+	`<h2 class="editor-heading-block"><span data-name="compass" data-type="emoji">🧭</span> Design</h2>` +
+	`<table><tbody><tr style=""><th colspan="1" rowspan="1" colwidth="150" background="none">` +
+	`<p class="editor-paragraph-block">Term</p></th></tr><tr style=""><td colspan="1" rowspan="1" ` +
+	`colwidth="150" background="none"><p class="editor-paragraph-block">CE</p></td></tr></tbody></table>`
+
+func TestGetPageFormatViews(t *testing.T) {
+	f := newFakePlane(t)
+	f.pageDesc["p-root"] = pageDoc
+	h := newHarness(t, f)
+
+	raw, _ := h.call("get_page", map[string]any{"page_id": "p-root"})
+	if raw["description_html"] != pageDoc {
+		t.Fatal("the default format must keep returning description_html unchanged")
+	}
+
+	js, _ := h.call("get_page", map[string]any{"page_id": "p-root", "format": "json"})
+	if _, ok := js["description_html"]; ok {
+		t.Error("format=json still returned the raw HTML body")
+	}
+	if js["rev"] == "" || js["rev"] == nil {
+		t.Error("format=json must return a rev for the write side")
+	}
+	blocks, ok := js["blocks"].([]any)
+	if !ok || len(blocks) != 4 {
+		t.Fatalf("expected 4 blocks, got %v", js["blocks"])
+	}
+
+	md, _ := h.call("get_page", map[string]any{"page_id": "p-root", "format": "markdown"})
+	content, _ := md["content"].(string)
+	if !strings.Contains(content, "**Project Pages**") || !strings.Contains(content, "| Term |") {
+		t.Errorf("markdown view is wrong: %q", content)
+	}
+	if strings.Contains(content, "editor-paragraph-block") {
+		t.Error("markdown view leaked an editor class")
+	}
+
+	txt, _ := h.call("get_page", map[string]any{"page_id": "p-root", "format": "text"})
+	plain, _ := txt["content"].(string)
+	if strings.Contains(plain, "<") || !strings.Contains(plain, "Term") {
+		t.Errorf("text view is wrong: %q", plain)
+	}
+
+	h.callExpectError("get_page", map[string]any{"page_id": "p-root", "format": "pdf"}, "unknown format")
+}
+
+func TestEditPageKeepsUntouchedBlocks(t *testing.T) {
+	f := newFakePlane(t)
+	f.pageDesc["p-root"] = pageDoc
+	h := newHarness(t, f)
+
+	js, _ := h.call("get_page", map[string]any{"page_id": "p-root", "format": "json"})
+	rev, _ := js["rev"].(string)
+	out, _ := h.call("edit_page", map[string]any{
+		"page_id": "p-root", "rev": rev,
+		"edits": []any{map[string]any{"i": 0, "c": "rewritten **body**"}},
+	})
+	if out["verified"] != true || out["byte_exact"] != true {
+		t.Fatalf("edit was not verified byte for byte: %v", out)
+	}
+	stored := f.pageDesc["p-root"]
+	if !strings.Contains(stored, `<p class="editor-paragraph-block">rewritten <strong>body</strong></p>`) {
+		t.Errorf("edited block is wrong: %q", stored)
+	}
+	if !strings.Contains(stored, `colspan="1" rowspan="1" colwidth="150"`) {
+		t.Error("the untouched table lost its cell attributes")
+	}
+	if out["rev"] == rev {
+		t.Error("the rev must change after a write")
+	}
+}
+
+func TestEditPageCellAndInsert(t *testing.T) {
+	f := newFakePlane(t)
+	f.pageDesc["p-root"] = pageDoc
+	h := newHarness(t, f)
+
+	js, _ := h.call("get_page", map[string]any{"page_id": "p-root", "format": "json"})
+	rev, _ := js["rev"].(string)
+	out, _ := h.call("edit_page", map[string]any{
+		"page_id": "p-root", "rev": rev,
+		"edits": []any{
+			map[string]any{"i": 3, "cell": []any{1, 0}, "c": "Community Edition"},
+			map[string]any{"i": 2, "insert": "p", "c": "added line"},
+		},
+	})
+	if out["verified"] != true {
+		t.Fatalf("edits were not verified: %v", out)
+	}
+	stored := f.pageDesc["p-root"]
+	if !strings.Contains(stored, `>Community Edition</p>`) {
+		t.Errorf("cell edit did not land: %q", stored)
+	}
+	if !strings.Contains(stored, `<p class="editor-paragraph-block">added line</p>`) {
+		t.Errorf("insert did not land: %q", stored)
+	}
+}
+
+func TestEditPageRefusesStaleRev(t *testing.T) {
+	f := newFakePlane(t)
+	f.pageDesc["p-root"] = pageDoc
+	h := newHarness(t, f)
+
+	h.callExpectError("edit_page", map[string]any{
+		"page_id": "p-root", "rev": "deadbeefdeadbeef",
+		"edits": []any{map[string]any{"i": 0, "c": "x"}},
+	}, "rev mismatch")
+	if f.pageDesc["p-root"] != pageDoc {
+		t.Error("a refused edit must not write")
+	}
+}
+
+// If the instance (or a concurrent writer) damages an untouched block, the edit
+// must be undone instead of leaving a silently flattened page behind.
+func TestEditPageRollsBackWhenVerificationFails(t *testing.T) {
+	f := newFakePlane(t)
+	f.pageDesc["p-root"] = pageDoc
+	h := newHarness(t, f)
+
+	js, _ := h.call("get_page", map[string]any{"page_id": "p-root", "format": "json"})
+	rev, _ := js["rev"].(string)
+	f.pageWriteCorruptions = 1 // only the edit write is damaged; the rollback is clean
+
+	h.callExpectError("edit_page", map[string]any{
+		"page_id": "p-root", "rev": rev,
+		"edits": []any{map[string]any{"i": 0, "c": "x"}},
+	}, "rolled back")
+	if f.pageDesc["p-root"] != pageDoc {
+		t.Errorf("rollback did not restore the original bytes: %q", f.pageDesc["p-root"])
+	}
+}
+
+func TestEditPageRejectsBadEdits(t *testing.T) {
+	f := newFakePlane(t)
+	f.pageDesc["p-root"] = pageDoc
+	h := newHarness(t, f)
+	js, _ := h.call("get_page", map[string]any{"page_id": "p-root", "format": "json"})
+	rev, _ := js["rev"].(string)
+
+	h.callExpectError("edit_page", map[string]any{
+		"page_id": "p-root", "rev": rev,
+		"edits": []any{map[string]any{"i": 99, "c": "x"}},
+	}, "out of range")
+	h.callExpectError("edit_page", map[string]any{
+		"page_id": "p-root", "rev": rev,
+		"edits": []any{map[string]any{"i": 3, "c": "x"}},
+	}, "cell:[row,col]")
+	h.callExpectError("edit_page", map[string]any{
+		"page_id": "p-root", "rev": rev, "edits": []any{},
+	}, "empty")
+	h.callExpectError("edit_page", map[string]any{
+		"page_id": "p-root", "rev": rev,
+		"edits": []any{map[string]any{"c": "no index"}},
+	}, `missing an integer "i"`)
 }

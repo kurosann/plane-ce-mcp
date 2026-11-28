@@ -168,12 +168,12 @@ workspace。`-token` 为空时服务端不做鉴权，只建议在回环地址�
 
 ```bash
 plane-mcp -version                 # 版本号，例如 1.0.2
-plane-mcp -list-tools | jq 'length'                              # 应为 83
-plane-mcp -list-tools | python3 -c 'import json,sys;print(len(json.load(sys.stdin)))'   # 83
+plane-mcp -list-tools | jq 'length'                              # 应为 84
+plane-mcp -list-tools | python3 -c 'import json,sys;print(len(json.load(sys.stdin)))'   # 84
 ```
 
 `-list-tools` 输出的是 JSON 数组，且 `name` 也出现在每个 `input_schema` 里，所以不要用
-`grep -c '"name"'` 计数——那会得到大于 83 的数字，让正常安装看起来是坏的。
+`grep -c '"name"'` 计数——那会得到大于 84 的数字，让正常安装看起来是坏的。
 
 `-list-tools` 不需要凭据，适合在配置客户端之前确认二进制能跑。
 
@@ -205,7 +205,7 @@ curl -fsSL https://raw.githubusercontent.com/kurosann/plane-ce-mcp/main/AGENT_IN
    的 PowerShell 流程下载 windows_amd64.zip 或 windows_arm64.zip，用 Get-FileHash 校验后解压。
 4. 脚本或网络都不可用时，用 go install github.com/kurosann/plane-ce-mcp/cmd/plane-mcp@v1.0.2；
    在有 go.work 的目录里必须加 GOWORK=off。不要跳过校验装来历不明的二进制。
-5. 运行 plane-mcp -version 和 plane-mcp -list-tools，确认版本可执行、工具数为 83。
+5. 运行 plane-mcp -version 和 plane-mcp -list-tools，确认版本可执行、工具数为 84。
    计数用 `-list-tools | jq 'length'` 或等价的 JSON 解析；不要用 `grep -c '"name"'`，
    那个会得到更大的数字。这一步不需要凭据；如果失败，先解决安装问题，不要继续写配置。
 6. 凭据只能来自用户已有的环境变量或已有 MCP 配置：

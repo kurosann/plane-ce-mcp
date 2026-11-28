@@ -7,7 +7,7 @@ Fetch this file raw and follow it in order:
 curl -fsSL https://raw.githubusercontent.com/kurosann/plane-ce-mcp/main/AGENT_INSTALL.md
 ```
 
-**Done means:** the binary runs, `-list-tools` returns 83 tools, one `mcpServers.plane`
+**Done means:** the binary runs, `-list-tools` returns 84 tools, one `mcpServers.plane`
 entry is merged into the client config with the user's credentials, the client is reloaded,
 and `get_me` returns the user's account. Nothing below requires writing to Plane.
 
@@ -133,14 +133,14 @@ Do not install a binary whose checksum you could not verify.
 ```bash
 BIN="$HOME/.local/bin/plane-mcp"          # or the path from step 2
 "$BIN" -version                            # prints a version such as 1.0.2
-"$BIN" -list-tools | jq 'length'           # must print 83
-"$BIN" -list-tools | python3 -c 'import json,sys;print(len(json.load(sys.stdin)))'   # 83
+"$BIN" -list-tools | jq 'length'           # must print 84
+"$BIN" -list-tools | python3 -c 'import json,sys;print(len(json.load(sys.stdin)))'   # 84
 ```
 
 On Windows:
 
 ```powershell
-(& "$dir\plane-mcp.exe" -list-tools | ConvertFrom-Json).Count   # must print 83
+(& "$dir\plane-mcp.exe" -list-tools | ConvertFrom-Json).Count   # must print 84
 ```
 
 `-list-tools` emits a JSON **array** and needs no credentials. Do not count with
