@@ -29,7 +29,22 @@ jobs:
           version: "~> v2"
           args: check
 
+      - name: skip when the release already exists
+        id: existing
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          # Re-pushing an existing tag re-runs this workflow. goreleaser would
+          # then try to upload assets that are already there and fail with
+          # 422 already_exists, so leave a published release untouched.
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "release $TAG already exists; keeping its assets as they are"
+          fi
+
       - name: release
+        if: steps.existing.outputs.exists != 'true'
         uses: goreleaser/goreleaser-action@v6
         with:
           distribution: goreleaser
