@@ -1,0 +1,52 @@
+version: 2
+
+project_name: plane-mcp
+
+builds:
+  - id: plane-mcp
+    main: ./cmd/plane-mcp
+    binary: plane-mcp
+    env:
+      - CGO_ENABLED=0
+      # The repository usually sits inside a parent go.work that does not list
+      # this module, so release builds must opt out of workspace mode.
+      - GOWORK=off
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w -X main.version={{ .Version }}
+    goos:
+      - darwin
+      - linux
+      - windows
+    goarch:
+      - amd64
+      - arm64
+
+archives:
+  - id: plane-mcp
+    formats:
+      - tar.gz
+    format_overrides:
+      - goos: windows
+        formats:
+          - zip
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    files:
+      - README.md
+      - docs/CE-COMPAT.md
+      - docs/INSTALL.md
+
+checksum:
+  name_template: checksums.txt
+
+changelog:
+  sort: asc
+  filters:
+    exclude:
+      - "^docs:"
+      - "^test:"
+      - "^chore:"
+
+release:
+  draft: false

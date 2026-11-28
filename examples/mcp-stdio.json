@@ -1,0 +1,18 @@
+{
+  "mcpServers": {
+    "plane": {
+      "command": "/absolute/path/to/plane-mcp",
+      "args": [],
+      "env": {
+        "PLANE_BASE_URL": "https://plane.example.com",
+        "PLANE_API_KEY": "plane_pat_replace_me",
+        "PLANE_WORKSPACE_SLUG": "my-workspace",
+        "PLANE_PROJECT_ID": "00000000-0000-0000-0000-000000000000",
+        "PLANE_SESSION_EMAIL": "you@example.com",
+        "PLANE_SESSION_PASSWORD": "replace-me",
+        "PLANE_MCP_READ_ONLY": "false",
+        "PLANE_MCP_TIMEOUT": "45s"
+      }
+    }
+  }
+}
