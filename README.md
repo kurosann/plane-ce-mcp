@@ -242,7 +242,9 @@ git tag v1.0.0
 git push origin v1.0.0
 ```
 
-版本号通过 `-ldflags "-X main.version=..."` 注入，`plane-mcp -version` 可核对。发布前可本地演练：
+版本号通过 `-ldflags "-X main.version=..."` 注入，`plane-mcp -version` 可核对。用
+`go install ...@vX.Y.Z` 装时无法传 ldflags，此时二进制回退到 Go 构建信息里记录的模块版本，
+不会停留在默认值。发布前可本地演练：
 
 ```bash
 goreleaser release --snapshot --clean
@@ -261,9 +263,14 @@ AGENT_INSTALL.md        给远程 agent 的安装清单（可 curl 抓取）
 docs/INSTALL.md         安装、客户端接入、agent 安装指令、HTTP 部署
 docs/CE-COMPAT.md       CE 能力边界、实测证据、CE 陷阱
 examples/               MCP 客户端配置示例
+LICENSE                 MIT
 .goreleaser.yaml        跨平台发布配置（6 个平台 + checksums）
 .github/workflows/      CI 与 tag 触发的 release
 ```
+
+## 许可证
+
+MIT，见 [LICENSE](LICENSE)。
 
 ## 已知边界
 

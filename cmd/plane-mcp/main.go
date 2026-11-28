@@ -11,7 +11,9 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"runtime/debug"
 	"sort"
+	"strings"
 	"syscall"
 	"time"
 
@@ -20,8 +22,51 @@ import (
 	"github.com/kurosann/plane-ce-mcp/internal/tools"
 )
 
-// version is overridable at build time: -ldflags "-X main.version=1.2.3".
-var version = "1.0.0"
+// defaultVersion is what a plain `go build` reports; release builds override it
+// with -ldflags "-X main.version=1.2.3".
+const defaultVersion = "1.0.2"
+
+// version is resolved in main: an injected value wins, otherwise the module
+// version recorded by `go install module@vX.Y.Z` is used.
+var version = defaultVersion
+
+// effectiveVersion prefers a -ldflags value and falls back to the module
+// version Go records in the build info. `go install pkg@vX.Y.Z` cannot pass
+// ldflags, so without this fallback that install path reports defaultVersion
+// no matter which release was installed.
+func effectiveVersion() string {
+	if version != defaultVersion {
+		return version
+	}
+	if v := moduleVersion(); v != "" {
+		return v
+	}
+	return version
+}
+
+func moduleVersion() string {
+	info, ok := debug.ReadBuildInfo()
+	if !ok {
+		return ""
+	}
+	return normalizeModuleVersion(info.Main.Version)
+}
+
+// normalizeModuleVersion turns a build-info version into what -version prints.
+// The "v" prefix of a release tag is dropped, and so is the "+dirty" build
+// metadata a local `go build` adds on a modified tree: callers want a version,
+// not a VCS status report. Unusable stamps ("(devel)", empty) yield "" so the
+// caller keeps its own default.
+func normalizeModuleVersion(raw string) string {
+	raw = strings.TrimPrefix(raw, "v")
+	if i := strings.IndexByte(raw, '+'); i >= 0 {
+		raw = raw[:i]
+	}
+	if raw == "" || raw == "(devel)" {
+		return ""
+	}
+	return raw
+}
 
 const instructions = `Plane Community Edition MCP server.
 
@@ -44,6 +89,8 @@ get_page by the CE querysets, so move_page requires confirm_nesting=true and
 parent_id=null restores the page to the project root.`
 
 func main() {
+	version = effectiveVersion()
+
 	var (
 		transport = flag.String("transport", envOr("PLANE_MCP_TRANSPORT", "stdio"), "transport: stdio or http")
 		addr      = flag.String("addr", envOr("PLANE_MCP_ADDR", "127.0.0.1:8080"), "listen address for -transport=http")
