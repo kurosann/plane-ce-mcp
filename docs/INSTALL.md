@@ -16,15 +16,19 @@
 ### 方式一：安装脚本（推荐，macOS / Linux）
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/kurosann/plane-ce-mcp/main/scripts/install.sh | sh
+tmp="${TMPDIR:-/tmp}/plane-mcp-install.sh"
+curl -fsSL --retry 5 --retry-delay 2 --retry-all-errors \
+  -o "$tmp" https://raw.githubusercontent.com/kurosann/plane-ce-mcp/main/scripts/install.sh
+sh "$tmp"
 ```
 
-脚本会：识别 OS/CPU → 下载对应 release 包 → 用 `checksums.txt` 校验 SHA-256 → 安装到
+先把脚本落盘再执行：`curl ... | sh` 在网络断流时会执行半截脚本，报错也看不出是传输问题。脚本会：
+识别 OS/CPU → 下载对应 release 包 → 用 `checksums.txt` 校验 SHA-256 → 安装到
 `$HOME/.local/bin/plane-mcp`。可用参数：
 
 ```bash
 # 指定版本与安装目录
-curl -fsSL .../scripts/install.sh | sh -s -- --version v1.0.0 --prefix /usr/local/bin
+sh "$tmp" --version v1.0.2 --prefix /usr/local/bin
 
 # 已经克隆了仓库，从源码构建（需要 Go 1.22+）
 ./scripts/install.sh --from-source
@@ -47,7 +51,8 @@ go install github.com/kurosann/plane-ce-mcp/cmd/plane-mcp@latest
 ```
 
 装到 `$(go env GOPATH)/bin`。如果你在某个 Go workspace 里执行且它不包含本模块，前面加
-`GOWORK=off`。
+`GOWORK=off`。`go install` 无法传 `-ldflags`，此时 `plane-mcp -version` 报的是这次安装的模块
+版本（不是编译期默认值）。
 
 ### 方式三：手动下载
 
@@ -67,6 +72,9 @@ go install github.com/kurosann/plane-ce-mcp/cmd/plane-mcp@latest
 ```bash
 shasum -a 256 -c checksums.txt --ignore-missing
 ```
+
+Windows 没有 `shasum`，用 `Get-FileHash` 对比 `checksums.txt` 里对应行，完整命令见
+[AGENT_INSTALL.md](../AGENT_INSTALL.md) 第 2b 节。
 
 ### 方式四：从源码构建
 
@@ -159,9 +167,13 @@ workspace。`-token` 为空时服务端不做鉴权，只建议在回环地址�
 ## 验证
 
 ```bash
-plane-mcp -version                 # 版本号
-plane-mcp -list-tools | grep -c '"name"'   # 应为 83
+plane-mcp -version                 # 版本号，例如 1.0.2
+plane-mcp -list-tools | jq 'length'                              # 应为 83
+plane-mcp -list-tools | python3 -c 'import json,sys;print(len(json.load(sys.stdin)))'   # 83
 ```
+
+`-list-tools` 输出的是 JSON 数组，且 `name` 也出现在每个 `input_schema` 里，所以不要用
+`grep -c '"name"'` 计数——那会得到大于 83 的数字，让正常安装看起来是坏的。
 
 `-list-tools` 不需要凭据，适合在配置客户端之前确认二进制能跑。
 
@@ -182,31 +194,43 @@ curl -fsSL https://raw.githubusercontent.com/kurosann/plane-ce-mcp/main/AGENT_IN
 ```text
 在这个机器上安装并配置 plane-ce-mcp（Plane CE 的 MCP 服务器）。
 
-1. 识别 OS 与 CPU 架构，确认是 macOS/Linux + amd64/arm64。
-2. 运行安装脚本，装到 $HOME/.local/bin：
-   curl -fsSL https://raw.githubusercontent.com/kurosann/plane-ce-mcp/main/scripts/install.sh | sh
-   如果网络受限，改用 go install github.com/kurosann/plane-ce-mcp/cmd/plane-mcp@latest。
-   不要从源码仓库里直接 go build 而不加 GOWORK=off。
-3. 运行 plane-mcp -version 和 plane-mcp -list-tools，确认版本可执行、工具数为 83。
-   这一步不需要凭据；如果失败，先解决安装问题，不要继续写配置。
-4. 凭据只能来自用户已有的环境变量或已有 MCP 配置：
+1. 识别 OS 与 CPU 架构。有发布资产的组合只有 darwin/linux/windows × amd64/arm64，
+   其它平台只能从源码构建。
+2. macOS/Linux 装到 $HOME/.local/bin：先把脚本落盘再执行，弱网下 `curl | sh` 会执行半截：
+   curl -fsSL --retry 5 --retry-delay 2 --retry-all-errors \
+     -o /tmp/plane-mcp-install.sh https://raw.githubusercontent.com/kurosann/plane-ce-mcp/main/scripts/install.sh
+   sh /tmp/plane-mcp-install.sh
+   需要可复现就加 --version v1.0.2；需要系统级安装加 --prefix /usr/local/bin。
+3. Windows 不能用这个脚本（POSIX shell only，Git Bash 也不行）：按 AGENT_INSTALL.md 第 2b 节
+   的 PowerShell 流程下载 windows_amd64.zip 或 windows_arm64.zip，用 Get-FileHash 校验后解压。
+4. 脚本或网络都不可用时，用 go install github.com/kurosann/plane-ce-mcp/cmd/plane-mcp@v1.0.2；
+   在有 go.work 的目录里必须加 GOWORK=off。不要跳过校验装来历不明的二进制。
+5. 运行 plane-mcp -version 和 plane-mcp -list-tools，确认版本可执行、工具数为 83。
+   计数用 `-list-tools | jq 'length'` 或等价的 JSON 解析；不要用 `grep -c '"name"'`，
+   那个会得到更大的数字。这一步不需要凭据；如果失败，先解决安装问题，不要继续写配置。
+6. 凭据只能来自用户已有的环境变量或已有 MCP 配置：
    PLANE_BASE_URL、PLANE_API_KEY、PLANE_WORKSPACE_SLUG，可选 PLANE_PROJECT_ID。
    缺哪个就问用户，不要猜测 URL、workspace slug 或 token；不要把 token 回显到聊天、
    写进仓库文件或提交记录。
-5. 把服务器写进当前客户端的 mcpServers 配置，键名 plane，command 用绝对路径
-   $HOME/.local/bin/plane-mcp，env 里放第 4 步的变量。合并已有配置，不要覆盖其它服务器；
-   写完后校验 JSON 合法。
-6. 重启/重载 MCP 客户端，调用 get_me（只读）确认能连上；不要用创建或删除类工具做安装验证。
-7. 汇报：安装路径、版本、工具数、配置文件路径、get_me 的结果。凭据只说“已配置”，不打印值。
+7. 把服务器写进当前客户端的 mcpServers 配置，键名 plane，command 用绝对路径
+   $HOME/.local/bin/plane-mcp（Windows 用解压出的 plane-mcp.exe 绝对路径），env 里放第 6 步的
+   变量。合并已有配置，不要覆盖其它服务器；写完后校验 JSON 合法。
+8. 重启/重载 MCP 客户端，调用 get_me（只读）确认能连上；不要用创建或删除类工具做安装验证。
+9. 汇报：安装路径、版本、工具数、配置文件路径、get_me 的结果。凭据只说“已配置”，不打印值。
 ```
+
+完整、可直接执行的版本（含 Windows PowerShell 流程与失败回退）在
+[AGENT_INSTALL.md](../AGENT_INSTALL.md)。
 
 最小可自动化版本（凭据由调用方注入，脚本本身不读取）：
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/kurosann/plane-ce-mcp/main/scripts/install.sh \
-  | sh -s -- --prefix "$HOME/.local/bin"
+tmp="${TMPDIR:-/tmp}/plane-mcp-install.sh"
+curl -fsSL --retry 5 --retry-delay 2 --retry-all-errors \
+  -o "$tmp" https://raw.githubusercontent.com/kurosann/plane-ce-mcp/main/scripts/install.sh
+sh "$tmp" --prefix "$HOME/.local/bin"
 "$HOME/.local/bin/plane-mcp" -version
-"$HOME/.local/bin/plane-mcp" -list-tools | grep -c '"name"'
+"$HOME/.local/bin/plane-mcp" -list-tools | jq 'length'
 ```
 
 ## 部署成 HTTP 服务

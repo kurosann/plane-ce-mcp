@@ -17,19 +17,25 @@ Plane 社区版（Community Edition）的 MCP 服务器，纯 Go 实现、零第
 
 ## 安装
 
-macOS / Linux 一行安装（下载 release、校验 SHA-256、装到 `$HOME/.local/bin`）：
+macOS / Linux 一行安装（下载 release、校验 SHA-256、装到 `$HOME/.local/bin`）。先把脚本落盘
+再执行，弱网下 `curl | sh` 会跑到半截：
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/kurosann/plane-ce-mcp/main/scripts/install.sh | sh
+tmp="${TMPDIR:-/tmp}/plane-mcp-install.sh"
+curl -fsSL --retry 5 --retry-delay 2 --retry-all-errors \
+  -o "$tmp" https://raw.githubusercontent.com/kurosann/plane-ce-mcp/main/scripts/install.sh
+sh "$tmp"                        # 加 --version v1.0.2 可固定版本
 ```
 
-或者用 Go 工具链：
+或者用 Go 工具链（在有 `go.work` 的目录里要加 `GOWORK=off`）：
 
 ```bash
-go install github.com/kurosann/plane-ce-mcp/cmd/plane-mcp@latest
+go install github.com/kurosann/plane-ce-mcp/cmd/plane-mcp@v1.0.2
 ```
 
-Windows 手动下载 zip，指定版本、接入各客户端、给 agent 的安装指令、HTTP 部署与排错，见
+Windows 不能用这个脚本（POSIX shell only）：到 Releases 下载 `windows_amd64.zip` 或
+`windows_arm64.zip`，PowerShell 完整步骤见 [AGENT_INSTALL.md](AGENT_INSTALL.md) 第 2b 节。
+指定版本、接入各客户端、给 agent 的安装指令、HTTP 部署与排错，见
 [docs/INSTALL.md](docs/INSTALL.md)。远程 agent 可以直接抓取
 [AGENT_INSTALL.md](AGENT_INSTALL.md)（`curl -fsSL https://raw.githubusercontent.com/kurosann/plane-ce-mcp/main/AGENT_INSTALL.md`）。
 
@@ -238,8 +244,8 @@ PLANE_BASE_URL=... PLANE_API_KEY=... PLANE_WORKSPACE_SLUG=test PLANE_PROJECT_ID=
 `tar.gz`/`zip`、`checksums.txt` 与 changelog：
 
 ```bash
-git tag v1.0.0
-git push origin v1.0.0
+git tag v1.0.3
+git push origin v1.0.3
 ```
 
 版本号通过 `-ldflags "-X main.version=..."` 注入，`plane-mcp -version` 可核对。用
