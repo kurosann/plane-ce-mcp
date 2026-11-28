@@ -1,7 +1,7 @@
 package tools
 
 import (
-	"github.com/kurosann/plane-mcp-go/internal/mcp"
+	"github.com/kurosann/plane-ce-mcp/internal/mcp"
 )
 
 func registerStates(r *Registry) {

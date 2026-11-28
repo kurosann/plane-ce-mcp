@@ -26,7 +26,7 @@ func (c *Client) LocationTarget(ctx context.Context, path string) (string, error
 	}
 	req.Header.Set("X-API-Key", c.APIKey)
 	req.Header.Set("Accept", "application/json")
-	req.Header.Set("User-Agent", "plane-mcp-go/1.0")
+	req.Header.Set("User-Agent", "plane-ce-mcp/1.0")
 
 	resp, err := noRedirectClient(c.HTTP).Do(req)
 	if err != nil {
@@ -56,7 +56,7 @@ func (c *Client) FetchURL(ctx context.Context, rawURL string) ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("download %s: %w", redactQuery(rawURL), redactError(err))
 	}
-	req.Header.Set("User-Agent", "plane-mcp-go/1.0")
+	req.Header.Set("User-Agent", "plane-ce-mcp/1.0")
 	if c.Debug {
 		c.Logger.Printf("download GET %s", redactQuery(rawURL))
 	}
@@ -117,7 +117,7 @@ func (c *Client) PostFormFile(
 		return fmt.Errorf("upload %s: %w", redactQuery(rawURL), redactError(err))
 	}
 	req.Header.Set("Content-Type", mw.FormDataContentType())
-	req.Header.Set("User-Agent", "plane-mcp-go/1.0")
+	req.Header.Set("User-Agent", "plane-ce-mcp/1.0")
 	if c.Debug {
 		c.Logger.Printf("upload POST %s type=%s size=%d", redactQuery(rawURL), fields["Content-Type"], len(content))
 	}

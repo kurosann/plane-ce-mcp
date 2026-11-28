@@ -1,4 +1,4 @@
-# plane-mcp-go
+# plane-ce-mcp
 
 Plane 社区版（Community Edition）的 MCP 服务器，纯 Go 实现、零第三方依赖，覆盖参考实现
 [`tancou/plane-mcp-server-ce`](https://github.com/tancou/plane-mcp-server-ce) 在 CE 上真实可用的全部能力，
@@ -20,23 +20,23 @@ Plane 社区版（Community Edition）的 MCP 服务器，纯 Go 实现、零第
 macOS / Linux 一行安装（下载 release、校验 SHA-256、装到 `$HOME/.local/bin`）：
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/kurosann/plane-mcp-go/main/scripts/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/kurosann/plane-ce-mcp/main/scripts/install.sh | sh
 ```
 
 或者用 Go 工具链：
 
 ```bash
-go install github.com/kurosann/plane-mcp-go/cmd/plane-mcp@latest
+go install github.com/kurosann/plane-ce-mcp/cmd/plane-mcp@latest
 ```
 
 Windows 手动下载 zip，指定版本、接入各客户端、给 agent 的安装指令、HTTP 部署与排错，见
 [docs/INSTALL.md](docs/INSTALL.md)。远程 agent 可以直接抓取
-[AGENT_INSTALL.md](AGENT_INSTALL.md)（`curl -fsSL https://raw.githubusercontent.com/kurosann/plane-mcp-go/main/AGENT_INSTALL.md`）。
+[AGENT_INSTALL.md](AGENT_INSTALL.md)（`curl -fsSL https://raw.githubusercontent.com/kurosann/plane-ce-mcp/main/AGENT_INSTALL.md`）。
 
 ## 从源码运行
 
 ```bash
-cd plane-mcp-go
+cd plane-ce-mcp
 GOWORK=off go build -o plane-mcp ./cmd/plane-mcp
 ./plane-mcp -list-tools          # 免凭据打印工具目录
 ```

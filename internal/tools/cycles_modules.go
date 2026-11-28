@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/kurosann/plane-mcp-go/internal/mcp"
+	"github.com/kurosann/plane-ce-mcp/internal/mcp"
 )
 
 func registerCycles(r *Registry) {

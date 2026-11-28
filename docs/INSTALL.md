@@ -16,7 +16,7 @@
 ### 方式一：安装脚本（推荐，macOS / Linux）
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/kurosann/plane-mcp-go/main/scripts/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/kurosann/plane-ce-mcp/main/scripts/install.sh | sh
 ```
 
 脚本会：识别 OS/CPU → 下载对应 release 包 → 用 `checksums.txt` 校验 SHA-256 → 安装到
@@ -35,7 +35,7 @@ curl -fsSL .../scripts/install.sh | sh -s -- --version v1.0.0 --prefix /usr/loca
 | `--version` / `PLANE_MCP_VERSION` | `latest` | 要安装的 tag，带不带 `v` 都行 |
 | `--prefix` / `PLANE_MCP_PREFIX` | `$HOME/.local/bin` | 安装目录 |
 | `--from-source` | — | 不下载 release，直接构建当前克隆 |
-| `PLANE_MCP_REPO` | `kurosann/plane-mcp-go` | fork 之后改成自己的 `owner/repo` |
+| `PLANE_MCP_REPO` | `kurosann/plane-ce-mcp` | fork 之后改成自己的 `owner/repo` |
 | `PLANE_MCP_SOURCE_DIR` | 当前目录 | `--from-source` 时的仓库根 |
 
 脚本不会写任何配置文件，也不会读取或保存凭据。
@@ -43,7 +43,7 @@ curl -fsSL .../scripts/install.sh | sh -s -- --version v1.0.0 --prefix /usr/loca
 ### 方式二：go install
 
 ```bash
-go install github.com/kurosann/plane-mcp-go/cmd/plane-mcp@latest
+go install github.com/kurosann/plane-ce-mcp/cmd/plane-mcp@latest
 ```
 
 装到 `$(go env GOPATH)/bin`。如果你在某个 Go workspace 里执行且它不包含本模块，前面加
@@ -51,7 +51,7 @@ go install github.com/kurosann/plane-mcp-go/cmd/plane-mcp@latest
 
 ### 方式三：手动下载
 
-到 [Releases](https://github.com/kurosann/plane-mcp-go/releases) 下载对应平台的包：
+到 [Releases](https://github.com/kurosann/plane-ce-mcp/releases) 下载对应平台的包：
 
 | 文件 | 平台 |
 | --- | --- |
@@ -71,8 +71,8 @@ shasum -a 256 -c checksums.txt --ignore-missing
 ### 方式四：从源码构建
 
 ```bash
-git clone https://github.com/kurosann/plane-mcp-go.git
-cd plane-mcp-go
+git clone https://github.com/kurosann/plane-ce-mcp.git
+cd plane-ce-mcp
 GOWORK=off go build -trimpath -o plane-mcp ./cmd/plane-mcp
 ```
 
@@ -173,19 +173,19 @@ plane-mcp -list-tools | grep -c '"name"'   # 应为 83
 远程 agent 可以直接抓取仓库根目录的 [AGENT_INSTALL.md](../AGENT_INSTALL.md)：
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/kurosann/plane-mcp-go/main/AGENT_INSTALL.md
+curl -fsSL https://raw.githubusercontent.com/kurosann/plane-ce-mcp/main/AGENT_INSTALL.md
 ```
 
 或者把下面这段直接交给 agent（Claude Code / Cursor / MCode 等），它包含边界，避免 agent 自己编造
 地址或把 token 写进仓库：
 
 ```text
-在这个机器上安装并配置 plane-mcp-go（Plane CE 的 MCP 服务器）。
+在这个机器上安装并配置 plane-ce-mcp（Plane CE 的 MCP 服务器）。
 
 1. 识别 OS 与 CPU 架构，确认是 macOS/Linux + amd64/arm64。
 2. 运行安装脚本，装到 $HOME/.local/bin：
-   curl -fsSL https://raw.githubusercontent.com/kurosann/plane-mcp-go/main/scripts/install.sh | sh
-   如果网络受限，改用 go install github.com/kurosann/plane-mcp-go/cmd/plane-mcp@latest。
+   curl -fsSL https://raw.githubusercontent.com/kurosann/plane-ce-mcp/main/scripts/install.sh | sh
+   如果网络受限，改用 go install github.com/kurosann/plane-ce-mcp/cmd/plane-mcp@latest。
    不要从源码仓库里直接 go build 而不加 GOWORK=off。
 3. 运行 plane-mcp -version 和 plane-mcp -list-tools，确认版本可执行、工具数为 83。
    这一步不需要凭据；如果失败，先解决安装问题，不要继续写配置。
@@ -203,7 +203,7 @@ curl -fsSL https://raw.githubusercontent.com/kurosann/plane-mcp-go/main/AGENT_IN
 最小可自动化版本（凭据由调用方注入，脚本本身不读取）：
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/kurosann/plane-mcp-go/main/scripts/install.sh \
+curl -fsSL https://raw.githubusercontent.com/kurosann/plane-ce-mcp/main/scripts/install.sh \
   | sh -s -- --prefix "$HOME/.local/bin"
 "$HOME/.local/bin/plane-mcp" -version
 "$HOME/.local/bin/plane-mcp" -list-tools | grep -c '"name"'

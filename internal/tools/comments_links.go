@@ -3,7 +3,7 @@ package tools
 import (
 	"fmt"
 
-	"github.com/kurosann/plane-mcp-go/internal/mcp"
+	"github.com/kurosann/plane-ce-mcp/internal/mcp"
 )
 
 // workItemScoped builds the project_id + work_item_id schema fragment.

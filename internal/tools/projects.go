@@ -3,7 +3,7 @@ package tools
 import (
 	"fmt"
 
-	"github.com/kurosann/plane-mcp-go/internal/mcp"
+	"github.com/kurosann/plane-ce-mcp/internal/mcp"
 )
 
 func registerWorkspace(r *Registry) {

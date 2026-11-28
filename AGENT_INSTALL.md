@@ -1,10 +1,10 @@
 # Agent install guide
 
-Machine-oriented install steps for `plane-mcp-go`, a Plane Community Edition MCP server.
+Machine-oriented install steps for `plane-ce-mcp`, a Plane Community Edition MCP server.
 Fetch this file raw and follow it in order:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/kurosann/plane-mcp-go/main/AGENT_INSTALL.md
+curl -fsSL https://raw.githubusercontent.com/kurosann/plane-ce-mcp/main/AGENT_INSTALL.md
 ```
 
 TL;DR: install the binary, verify it without credentials, ask the user for the three
@@ -24,7 +24,7 @@ connection values, merge one `mcpServers` entry, reload the client, call `get_me
 macOS / Linux, no Go needed:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/kurosann/plane-mcp-go/main/scripts/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/kurosann/plane-ce-mcp/main/scripts/install.sh | sh
 ```
 
 Installs to `$HOME/.local/bin/plane-mcp` and verifies the release checksum. Useful flags:
@@ -44,7 +44,7 @@ If the machine already has Go 1.22+ and the repo is cloned:
 ```
 
 Windows: download the `windows_amd64.zip` (or `windows_arm64.zip`) from
-<https://github.com/kurosann/plane-mcp-go/releases> and put `plane-mcp.exe` on `PATH`.
+<https://github.com/kurosann/plane-ce-mcp/releases> and put `plane-mcp.exe` on `PATH`.
 
 ## 2. Verify the binary (no credentials)
 

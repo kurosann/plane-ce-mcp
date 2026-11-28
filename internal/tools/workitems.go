@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/kurosann/plane-mcp-go/internal/mcp"
+	"github.com/kurosann/plane-ce-mcp/internal/mcp"
 )
 
 // workItemProps are the writable work-item fields shared by create and update.

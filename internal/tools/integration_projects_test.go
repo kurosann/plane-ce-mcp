@@ -19,7 +19,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kurosann/plane-mcp-go/internal/plane"
+	"github.com/kurosann/plane-ce-mcp/internal/plane"
 )
 
 func TestLiveProjectIntakeAndCycleLinks(t *testing.T) {

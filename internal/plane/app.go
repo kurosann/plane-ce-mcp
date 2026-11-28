@@ -221,7 +221,7 @@ func (a *AppClient) send(ctx context.Context, method, path string, q url.Values,
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("Origin", a.Origin)
 	req.Header.Set("Referer", a.Origin+"/")
-	req.Header.Set("User-Agent", "plane-mcp-go/1.0")
+	req.Header.Set("User-Agent", "plane-ce-mcp/1.0")
 	if hasBody {
 		req.Header.Set("Content-Type", "application/json")
 	}

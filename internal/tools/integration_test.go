@@ -23,8 +23,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kurosann/plane-mcp-go/internal/mcp"
-	"github.com/kurosann/plane-mcp-go/internal/plane"
+	"github.com/kurosann/plane-ce-mcp/internal/mcp"
+	"github.com/kurosann/plane-ce-mcp/internal/plane"
 )
 
 func liveConfig(t *testing.T) plane.Config {
@@ -63,7 +63,7 @@ func newLiveHarness(t *testing.T) *liveHarness {
 	cfg := liveConfig(t)
 	client := plane.NewClient(cfg)
 	app := plane.NewAppClient(cfg)
-	server := mcp.NewServer(mcp.ServerInfo{Name: "plane-mcp-go", Version: "test"})
+	server := mcp.NewServer(mcp.ServerInfo{Name: "plane-ce-mcp", Version: "test"})
 	server.Logger = silentLoggerForTest()
 	RegisterAll(server, Deps{Client: client, App: app, DefaultProject: cfg.DefaultProjectID, Workspace: cfg.Workspace})
 	return &liveHarness{t: t, server: server, proj: cfg.DefaultProjectID, appOK: app.Available()}

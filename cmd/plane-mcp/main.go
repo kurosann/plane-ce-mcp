@@ -15,9 +15,9 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/kurosann/plane-mcp-go/internal/mcp"
-	"github.com/kurosann/plane-mcp-go/internal/plane"
-	"github.com/kurosann/plane-mcp-go/internal/tools"
+	"github.com/kurosann/plane-ce-mcp/internal/mcp"
+	"github.com/kurosann/plane-ce-mcp/internal/plane"
+	"github.com/kurosann/plane-ce-mcp/internal/tools"
 )
 
 // version is overridable at build time: -ldflags "-X main.version=1.2.3".
@@ -67,7 +67,7 @@ func main() {
 	if *showTools {
 		// Listing the catalog must work without credentials, so it runs before
 		// configuration is loaded or validated.
-		server := mcp.NewServer(mcp.ServerInfo{Name: "plane-mcp-go", Version: version, Title: "Plane CE"})
+		server := mcp.NewServer(mcp.ServerInfo{Name: "plane-ce-mcp", Version: version, Title: "Plane CE"})
 		server.Instructions = instructions
 		tools.RegisterAll(server, tools.Deps{})
 		enc := json.NewEncoder(os.Stdout)
@@ -90,7 +90,7 @@ func main() {
 	app.Logger = logger
 
 	server := mcp.NewServer(mcp.ServerInfo{
-		Name:    "plane-mcp-go",
+		Name:    "plane-ce-mcp",
 		Version: version,
 		Title:   "Plane CE",
 	})

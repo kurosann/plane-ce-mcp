@@ -1,20 +1,20 @@
 #!/bin/sh
-# One-line installer for plane-mcp-go.
+# One-line installer for plane-ce-mcp.
 #
-#   curl -fsSL https://raw.githubusercontent.com/kurosann/plane-mcp-go/main/scripts/install.sh | sh
+#   curl -fsSL https://raw.githubusercontent.com/kurosann/plane-ce-mcp/main/scripts/install.sh | sh
 #
 # It downloads the release archive for this OS/architecture, checks it against
 # checksums.txt, and installs the binary. Use --from-source to build a local
 # clone instead (needs Go; avoids the parent go.work by setting GOWORK=off).
 #
 # Environment:
-#   PLANE_MCP_REPO        GitHub owner/repo publishing releases (default kurosann/plane-mcp-go)
+#   PLANE_MCP_REPO        GitHub owner/repo publishing releases (default kurosann/plane-ce-mcp)
 #   PLANE_MCP_VERSION     tag to install, with or without the leading v (default: latest)
 #   PLANE_MCP_PREFIX      install directory (default: $HOME/.local/bin)
 #   PLANE_MCP_SOURCE_DIR  repository root for --from-source (default: current directory)
 set -eu
 
-REPO=${PLANE_MCP_REPO:-kurosann/plane-mcp-go}
+REPO=${PLANE_MCP_REPO:-kurosann/plane-ce-mcp}
 PREFIX=${PLANE_MCP_PREFIX:-$HOME/.local/bin}
 VERSION=${PLANE_MCP_VERSION:-latest}
 FROM_SOURCE=0
@@ -22,7 +22,7 @@ BIN=plane-mcp
 
 usage() {
 	cat <<'USAGE'
-Install plane-mcp-go.
+Install plane-ce-mcp.
 
   install.sh [options]
 
@@ -33,7 +33,7 @@ Options:
   -h, --help          show this help
 
 Examples:
-  curl -fsSL https://raw.githubusercontent.com/kurosann/plane-mcp-go/main/scripts/install.sh | sh
+  curl -fsSL https://raw.githubusercontent.com/kurosann/plane-ce-mcp/main/scripts/install.sh | sh
   ./scripts/install.sh --version v1.0.0 --prefix /usr/local/bin
   ./scripts/install.sh --from-source
 USAGE

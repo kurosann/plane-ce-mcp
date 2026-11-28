@@ -367,7 +367,7 @@ func (c *Client) Do(ctx context.Context, method, path string, q url.Values, body
 		}
 		req.Header.Set("X-API-Key", c.APIKey)
 		req.Header.Set("Accept", "application/json")
-		req.Header.Set("User-Agent", "plane-mcp-go/1.0")
+		req.Header.Set("User-Agent", "plane-ce-mcp/1.0")
 		if payload != nil {
 			req.Header.Set("Content-Type", "application/json")
 		}

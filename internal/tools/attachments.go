@@ -11,8 +11,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/kurosann/plane-mcp-go/internal/mcp"
-	"github.com/kurosann/plane-mcp-go/internal/plane"
+	"github.com/kurosann/plane-ce-mcp/internal/mcp"
+	"github.com/kurosann/plane-ce-mcp/internal/plane"
 )
 
 const (
